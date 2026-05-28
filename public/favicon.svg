@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0ea5e9"/>
+  <g fill="#ffffff" transform="translate(56 140)">
+    <!-- 트럭 본체 -->
+    <path d="M0 40 L0 200 L260 200 L260 100 L320 100 L380 160 L380 200 L400 200 L400 230 L0 230 L0 40 Z M30 70 L230 70 L230 170 L30 170 Z"/>
+    <!-- 트럭 캐빈 창문 -->
+    <rect x="280" y="120" width="40" height="40" fill="#0ea5e9"/>
+    <!-- 바퀴 -->
+    <circle cx="90" cy="240" r="32" fill="#0f172a"/>
+    <circle cx="90" cy="240" r="14" fill="#ffffff"/>
+    <circle cx="320" cy="240" r="32" fill="#0f172a"/>
+    <circle cx="320" cy="240" r="14" fill="#ffffff"/>
+  </g>
+</svg>
