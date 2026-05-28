@@ -297,19 +297,29 @@ function WorksiteCard({
 
       {assigned.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {assigned.map((a) => {
-            const d = drivers.get(a.driverId)
-            if (!d) return null
-            return (
-              <DriverChip
-                key={a.id}
-                driver={d}
-                source={worksite.id!}
-                assignmentId={a.id!}
-                onRemove={() => onRemove(a.id!)}
-              />
-            )
-          })}
+          {[...assigned]
+            // 등급 오름차순(1=보라 최고 → 7=빨강 최하), 미지정은 맨 뒤. 동률은 이름순.
+            .sort((a, b) => {
+              const da = drivers.get(a.driverId)
+              const dbb = drivers.get(b.driverId)
+              const ga = da?.grade ?? 999
+              const gb = dbb?.grade ?? 999
+              if (ga !== gb) return ga - gb
+              return (da?.name ?? '').localeCompare(dbb?.name ?? '', 'ko')
+            })
+            .map((a) => {
+              const d = drivers.get(a.driverId)
+              if (!d) return null
+              return (
+                <DriverChip
+                  key={a.id}
+                  driver={d}
+                  source={worksite.id!}
+                  assignmentId={a.id!}
+                  onRemove={() => onRemove(a.id!)}
+                />
+              )
+            })}
         </div>
       )}
     </li>
