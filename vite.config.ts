@@ -3,9 +3,12 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // GitHub Pages 배포 시: https://<username>.github.io/delivery-staff/ 경로로 서빙
-// repo 이름을 다르게 쓸 경우 base 값 변경
+// repo 이름을 다르게 쓸 경우 BASE_PATH만 바꾸면 됨.
+// scope/start_url을 base와 일치시켜야 PWA 홈 아이콘 클릭 시 정확한 경로로 진입 (그러지 않으면 루트 404).
+const BASE_PATH = process.env.GITHUB_PAGES === 'true' ? '/delivery-staff/' : '/'
+
 export default defineConfig({
-  base: process.env.GITHUB_PAGES === 'true' ? '/delivery-staff/' : '/',
+  base: BASE_PATH,
   plugins: [
     react(),
     VitePWA({
@@ -19,8 +22,8 @@ export default defineConfig({
         background_color: '#0f172a',
         display: 'standalone',
         orientation: 'portrait',
-        scope: '/',
-        start_url: '/',
+        scope: BASE_PATH,
+        start_url: BASE_PATH,
         icons: [
           {
             src: 'pwa-192x192.png',
