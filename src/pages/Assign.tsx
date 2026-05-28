@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   DndContext,
@@ -29,6 +29,14 @@ interface ChipData {
   assignmentId?: number // 사업장 → 다른 곳으로 이동/삭제 시 필요
 }
 
+// 등급 오름차순(1=보라 최고 → 7=빨강 최하), 미지정은 맨 뒤, 동률은 이름순(ko).
+function compareByGradeName(da: Driver | undefined, dbb: Driver | undefined): number {
+  const ga = da?.grade ?? 999
+  const gb = dbb?.grade ?? 999
+  if (ga !== gb) return ga - gb
+  return (da?.name ?? '').localeCompare(dbb?.name ?? '', 'ko')
+}
+
 export default function Assign() {
   const [date, setDate] = useState(todayStr())
   const [active, setActive] = useState<{ driver: Driver; data: ChipData } | null>(null)
@@ -41,10 +49,24 @@ export default function Assign() {
 
   const driverById = new Map(drivers.map((d) => [d.id!, d]))
   const assignedIds = new Set(assignments.map((a) => a.driverId))
-  const waitingDrivers = drivers.filter(
-    (d) => d.isAvailable && !assignedIds.has(d.id!),
-  )
+  const waitingDrivers = drivers
+    .filter((d) => d.isAvailable && !assignedIds.has(d.id!))
+    .sort(compareByGradeName) // 대기 인원도 등급순(보라→빨강) 정렬
   const availableTotal = drivers.filter((d) => d.isAvailable).length
+
+  // 칩 탭 시 표시할 말풍선의 대상 driverId (드래그 시작/외부 탭 시 닫힘)
+  const [popoverDriverId, setPopoverDriverId] = useState<number | null>(null)
+
+  // 외부 클릭으로 말풍선 닫기 — 여는 클릭 자체는 setTimeout 0으로 한 틱 미뤄 회피
+  useEffect(() => {
+    if (popoverDriverId === null) return
+    const close = () => setPopoverDriverId(null)
+    const t = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('click', close)
+    }
+  }, [popoverDriverId])
 
   // iOS Safari 호환: TouchSensor는 200ms 롱프레스로 페이지 스크롤과 분리
   const sensors = useSensors(
@@ -53,6 +75,7 @@ export default function Assign() {
   )
 
   function handleDragStart(e: DragStartEvent) {
+    setPopoverDriverId(null) // 드래그 시작 시 열린 말풍선은 닫는다
     const data = e.active.data.current as ChipData | undefined
     if (!data) return
     const d = driverById.get(data.driverId)
@@ -167,7 +190,11 @@ export default function Assign() {
         onDragEnd={handleDragEnd}
         onDragCancel={() => setActive(null)}
       >
-        <WaitingArea drivers={waitingDrivers} />
+        <WaitingArea
+          drivers={waitingDrivers}
+          popoverDriverId={popoverDriverId}
+          setPopoverDriverId={setPopoverDriverId}
+        />
 
         {worksites.length === 0 ? (
           <p className="text-slate-400 text-center py-8">
@@ -184,6 +211,8 @@ export default function Assign() {
                   assigned={here}
                   drivers={driverById}
                   onRemove={removeAssignment}
+                  popoverDriverId={popoverDriverId}
+                  setPopoverDriverId={setPopoverDriverId}
                 />
               )
             })}
@@ -217,7 +246,15 @@ export default function Assign() {
 }
 
 // ───────── 대기 인원 영역 (드롭존) ─────────
-function WaitingArea({ drivers }: { drivers: Driver[] }) {
+function WaitingArea({
+  drivers,
+  popoverDriverId,
+  setPopoverDriverId,
+}: {
+  drivers: Driver[]
+  popoverDriverId: number | null
+  setPopoverDriverId: (id: number | null) => void
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: WAITING_ID })
   return (
     <div
@@ -228,7 +265,7 @@ function WaitingArea({ drivers }: { drivers: Driver[] }) {
     >
       <div className="text-xs text-slate-400 mb-2 flex justify-between">
         <span>🟢 대기 인원 ({drivers.length}명)</span>
-        <span className="text-slate-500">끌어서 사업장에 배정</span>
+        <span className="text-slate-500">탭=정보 / 꾹 눌러 끌기=배정</span>
       </div>
       {drivers.length === 0 ? (
         <p className="text-slate-500 text-sm py-1">
@@ -237,7 +274,13 @@ function WaitingArea({ drivers }: { drivers: Driver[] }) {
       ) : (
         <div className="flex flex-wrap gap-2">
           {drivers.map((d) => (
-            <DriverChip key={d.id} driver={d} source="waiting" />
+            <DriverChip
+              key={d.id}
+              driver={d}
+              source="waiting"
+              popoverDriverId={popoverDriverId}
+              setPopoverDriverId={setPopoverDriverId}
+            />
           ))}
         </div>
       )}
@@ -251,11 +294,15 @@ function WorksiteCard({
   assigned,
   drivers,
   onRemove,
+  popoverDriverId,
+  setPopoverDriverId,
 }: {
   worksite: Worksite
   assigned: Assignment[]
   drivers: Map<number, Driver>
   onRemove: (id: number) => void | Promise<void>
+  popoverDriverId: number | null
+  setPopoverDriverId: (id: number | null) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: worksiteDropId(worksite.id!) })
   const filled = assigned.length
@@ -298,15 +345,9 @@ function WorksiteCard({
       {assigned.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {[...assigned]
-            // 등급 오름차순(1=보라 최고 → 7=빨강 최하), 미지정은 맨 뒤. 동률은 이름순.
-            .sort((a, b) => {
-              const da = drivers.get(a.driverId)
-              const dbb = drivers.get(b.driverId)
-              const ga = da?.grade ?? 999
-              const gb = dbb?.grade ?? 999
-              if (ga !== gb) return ga - gb
-              return (da?.name ?? '').localeCompare(dbb?.name ?? '', 'ko')
-            })
+            .sort((a, b) =>
+              compareByGradeName(drivers.get(a.driverId), drivers.get(b.driverId)),
+            )
             .map((a) => {
               const d = drivers.get(a.driverId)
               if (!d) return null
@@ -317,6 +358,8 @@ function WorksiteCard({
                   source={worksite.id!}
                   assignmentId={a.id!}
                   onRemove={() => onRemove(a.id!)}
+                  popoverDriverId={popoverDriverId}
+                  setPopoverDriverId={setPopoverDriverId}
                 />
               )
             })}
@@ -332,11 +375,15 @@ function DriverChip({
   source,
   assignmentId,
   onRemove,
+  popoverDriverId,
+  setPopoverDriverId,
 }: {
   driver: Driver
   source: 'waiting' | number
   assignmentId?: number
   onRemove?: () => void
+  popoverDriverId: number | null
+  setPopoverDriverId: (id: number | null) => void
 }) {
   const data: ChipData = { driverId: driver.id!, source, assignmentId }
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -344,6 +391,7 @@ function DriverChip({
     data,
   })
   const display = getDriverDisplay(driver)
+  const popoverOpen = popoverDriverId === driver.id
 
   return (
     <div
@@ -353,9 +401,16 @@ function DriverChip({
         backgroundColor: display.color,
         color: display.textColor,
         opacity: isDragging ? 0.3 : 1,
+        position: 'relative', // 말풍선 absolute 기준
       }}
       // touch-none: iOS에서 드래그 중 페이지 스크롤 충돌 방지
-      className="rounded text-sm font-semibold flex items-center px-2 py-1.5 select-none touch-none shadow-sm"
+      className="rounded text-sm font-semibold flex items-center px-2 py-1.5 select-none touch-none shadow-sm cursor-pointer"
+      onClick={(e) => {
+        // 드래그가 활성화되지 않은 순수 탭일 때만 fire (PointerSensor distance=8 / TouchSensor delay=200)
+        e.stopPropagation()
+        e.nativeEvent.stopImmediatePropagation?.()
+        setPopoverDriverId(popoverOpen ? null : driver.id!)
+      }}
       {...attributes}
       {...listeners}
     >
@@ -369,6 +424,7 @@ function DriverChip({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
+            e.nativeEvent.stopImmediatePropagation?.()
             onRemove()
           }}
           style={{ color: display.textColor }}
@@ -377,6 +433,60 @@ function DriverChip({
         >
           ✕
         </button>
+      )}
+      {popoverOpen && (
+        <div
+          // 말풍선 — 칩 아래 절대 배치, 클릭은 외부로 새지 않게 차단
+          onClick={(e) => {
+            e.stopPropagation()
+            e.nativeEvent.stopImmediatePropagation?.()
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute z-50 top-full left-0 mt-2 bg-slate-800 text-white border border-slate-600 rounded-lg shadow-2xl p-3 min-w-[200px] max-w-[260px] cursor-auto font-normal"
+        >
+          {/* 위로 향한 삼각 화살표 */}
+          <div className="absolute -top-1.5 left-4 w-3 h-3 bg-slate-800 border-l border-t border-slate-600 rotate-45" />
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-bold text-base">{driver.name}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                e.nativeEvent.stopImmediatePropagation?.()
+                setPopoverDriverId(null)
+              }}
+              className="text-slate-400 hover:text-white text-sm px-2"
+              aria-label="닫기"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="flex items-center gap-2 text-xs mb-2">
+            <span
+              className="inline-block w-3 h-3 rounded-full"
+              style={{ backgroundColor: display.color }}
+              aria-hidden
+            />
+            <span className="font-semibold">{display.label}</span>
+            {display.isRookie && (
+              <span className="text-slate-400">· 가입 7일 이내</span>
+            )}
+          </div>
+          {driver.phone && (
+            <div className="text-sm text-slate-200 mb-0.5">📞 {driver.phone}</div>
+          )}
+          {driver.vehicleNumber && (
+            <div className="text-sm text-slate-200 mb-0.5">🚚 {driver.vehicleNumber}</div>
+          )}
+          {!driver.phone && !driver.vehicleNumber && (
+            <div className="text-xs text-slate-500">연락처 / 차량 미등록</div>
+          )}
+          {driver.memo && (
+            <div className="text-sm text-slate-200 border-t border-slate-700 pt-2 mt-2 whitespace-pre-wrap">
+              📝 {driver.memo}
+            </div>
+          )}
+        </div>
       )}
     </div>
   )
