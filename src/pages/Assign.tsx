@@ -16,6 +16,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { db, todayStr, type Assignment, type Driver, type Worksite } from '../db'
 import { getDriverDisplay } from '../grades'
 import { seedSampleDrivers, seedSampleWorksites } from '../devSeed'
+import { getLastBackupAt } from './Backup'
 
 // ---- DnD ID 컨벤션 ----
 // droppable: 'waiting' | `worksite-<id>`
@@ -131,6 +132,16 @@ export default function Assign() {
 
   const showEmptyHelper = drivers.length === 0 || worksites.length === 0
 
+  // 데이터가 있는데 백업이 오래됐으면 경고 (7일 또는 백업 이력 없음)
+  const hasData = drivers.length > 0 || worksites.length > 0
+  const lastBackup = hasData ? getLastBackupAt() : null
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
+  const showBackupWarning =
+    hasData &&
+    (!lastBackup ||
+      Number.isNaN(Date.parse(lastBackup)) ||
+      Date.now() - Date.parse(lastBackup) > sevenDaysMs)
+
   return (
     <div className="p-4">
       <div className="flex items-center justify-between mb-3 gap-2">
@@ -151,6 +162,19 @@ export default function Assign() {
           전체 해제
         </button>
       </div>
+
+      {showBackupWarning && (
+        <div className="bg-amber-900/40 border border-amber-700 rounded p-3 mb-3 text-sm">
+          <div className="font-semibold text-amber-300 mb-1">⚠️ 백업이 오래되었습니다</div>
+          <div className="text-amber-200/80 text-xs leading-relaxed">
+            {lastBackup
+              ? `마지막 백업: ${new Date(lastBackup).toLocaleDateString('ko-KR')}.`
+              : '아직 백업한 적이 없습니다.'}{' '}
+            데이터가 폰에만 있어서 앱 삭제·Safari 데이터 정리 시 사라집니다.{' '}
+            <b>백업 탭에서 JSON 백업 후 iCloud 드라이브에 보관하세요.</b>
+          </div>
+        </div>
+      )}
 
       {showEmptyHelper && (
         <div className="bg-slate-800 border border-purple-700 rounded p-4 mb-4">

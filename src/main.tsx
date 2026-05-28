@@ -19,6 +19,15 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
   }
 }
 
+// Persistent Storage 권한 요청 — iOS Safari 17+/Chromium에서 IndexedDB의
+// 자동 eviction(저장공간 압박 시 자동 정리)을 방지. 명시적 삭제(앱 제거/Safari 데이터 삭제)에는 영향 없음.
+if (typeof navigator !== 'undefined' && 'storage' in navigator && 'persist' in navigator.storage) {
+  navigator.storage
+    .persist()
+    .then((granted) => console.log('[delivery-staff] persistent storage:', granted))
+    .catch(() => {})
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>

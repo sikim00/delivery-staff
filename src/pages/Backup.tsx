@@ -2,6 +2,39 @@ import { useState } from 'react'
 import { db } from '../db'
 import { seedSampleDrivers, seedSampleWorksites } from '../devSeed'
 
+const LAST_BACKUP_KEY = 'ds_last_backup_at'
+
+export function getLastBackupAt(): string | null {
+  try {
+    return localStorage.getItem(LAST_BACKUP_KEY)
+  } catch {
+    return null
+  }
+}
+
+function setLastBackupNow(): string {
+  const iso = new Date().toISOString()
+  try {
+    localStorage.setItem(LAST_BACKUP_KEY, iso)
+  } catch {
+    /* ignore */
+  }
+  return iso
+}
+
+function formatLastBackup(iso: string | null): string {
+  if (!iso) return '아직 백업한 적 없음'
+  const ms = Date.now() - Date.parse(iso)
+  if (Number.isNaN(ms)) return '아직 백업한 적 없음'
+  const mins = Math.floor(ms / 60000)
+  if (mins < 1) return '방금 백업함'
+  if (mins < 60) return `${mins}분 전 백업`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}시간 전 백업`
+  const days = Math.floor(hrs / 24)
+  return `${days}일 전 백업`
+}
+
 interface BackupData {
   version: 1
   exportedAt: string
@@ -33,6 +66,7 @@ export default function Backup() {
     a.click()
     a.remove()
     URL.revokeObjectURL(url)
+    setLastBackupNow()
     setMsg(`백업 완료: 기사 ${data.drivers.length} / 사업장 ${data.worksites.length} / 배정 ${data.assignments.length}`)
   }
 
@@ -90,9 +124,17 @@ export default function Backup() {
     setMsg(`샘플 사업장 ${n}개 추가 완료`)
   }
 
+  const lastBackup = getLastBackupAt()
+
   return (
     <div className="p-4">
-      <h1 className="text-xl font-bold mb-4">백업 / 복원</h1>
+      <h1 className="text-xl font-bold mb-1">백업 / 복원</h1>
+      <p className="text-xs text-slate-400 mb-4">
+        📅 {formatLastBackup(lastBackup)}
+        {lastBackup && (
+          <span className="text-slate-600"> · {new Date(lastBackup).toLocaleString('ko-KR')}</span>
+        )}
+      </p>
 
       <div className="space-y-3">
         <button
